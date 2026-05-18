@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>學生代理人管理系統</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700;900&family=DM+Mono:wght@400;500&display=swap');
+
+  :root {
+    --bg: #f0ede8;
+    --surface: #faf8f5;
+    --card: #ffffff;
+    --ink: #1a1714;
+    --ink-light: #6b6560;
+    --accent: #c85a2a;
+    --accent-soft: #f5e6de;
+    --proxy: #2a6b8a;
+    --proxy-soft: #ddeef5;
+    --absent: #e63946;
+    --absent-soft: #fde8ea;
+    --duty: #e6a800;
+    --duty-soft: #fff8d6;
+    --border: #ddd9d2;
+    --shadow: 0 2px 12px rgba(0,0,0,0.08);
+    --radius: 10px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Noto Sans TC', sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    min-height: 100vh;
+    padding: 20px;
+  }
+
+  .header {
+    background: var(--ink);
+    color: #fff;
+    border-radius: 16px;
+    padding: 20px 28px;
+    margin-bottom: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 14px;
+  }
+  .header-title { font-size: 1.3rem; font-weight: 700; letter-spacing: 0.04em; }
+  .header-title span { color: #f5b87a; }
+
+  .duty-block {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+  }
+  .duty-display {
+    background: var(--accent);
+    border-radius: 8px;
+    padding: 6px 14px;
+    font-size: 1rem;
+    font-weight: 700;
+    white-space: nowrap;
+    letter-spacing: 0.04em;
+  }
+  .duty-period {
+    font-size: 0.72rem;
+    opacity: 0.65;
+    white-space: nowrap;
+    letter-spacing: 0.02em;
+  }
+
+  .stats-bar {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 16px;
+    flex-wrap: wrap;
+  }
+  .stat-card {
+    background: var(--card);
+    border-radius: 10px;
+    padding: 10px 18px;
+    box-shadow: var(--shadow);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .stat-num { font-size: 1.5rem; font-weight: 900; font-family: 'DM Mono', monospace; line-height: 1; }
+  .stat-label { color: var(--ink-light); font-size: 0.75rem; }
+
+  .main-layout {
+    display: grid;
+    grid-template-columns: 290px 1fr;
+    gap: 18px;
+    align-items: start;
+  }
+
+  .panel {
+    background: var(--card);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    overflow: hidden;
+  }
+  .panel-header {
+    background: var(--ink);
+    color: #fff;
+    padding: 12px 16px;
+    font-size: 0.85rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); display: inline-block; flex-shrink: 0; }
+
+  .roster-list { padding: 10px; display: flex; flex-direction: column; gap: 5px; }
+
+  .student-chip {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: var(--surface);
+    border: 1.5px solid var(--border);
+    user-select: none;
+    transition: all 0.15s;
+  }
+  .student-chip.absent {
+    background: var(--absent-soft);
+    border-color: var(--absent);
+  }
+  .student-chip.absent .chip-name { color: var(--absent); font-weight: 700; }
+  .student-chip.on-duty {
+    background: var(--duty-soft);
+    border-color: var(--duty);
+  }
+  .student-chip.on-duty .chip-name { color: #7a5000; font-weight: 700; }
+
+  .chip-checkbox { width: 17px; height: 17px; accent-color: var(--absent); cursor: pointer; flex-shrink: 0; }
+  .chip-num { font-family: 'DM Mono', monospace; font-size: 0.75rem; color: var(--ink-light); min-width: 22px; flex-shrink: 0; }
+  .chip-name { font-size: 0.92rem; font-weight: 500; flex: 1; }
+  .chip-emoji { font-size: 1rem; flex-shrink: 0; }
+
+  /* Table */
+  .proxy-table-wrap { padding: 12px; overflow-x: auto; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+  thead th {
+    background: var(--ink);
+    color: #fff;
+    padding: 10px 8px;
+    text-align: center;
+    font-weight: 600;
+    font-size: 0.8rem;
+    letter-spacing: 0.04em;
+  }
+  thead th:first-child { border-radius: 6px 0 0 0; }
+  thead th:last-child { border-radius: 0 6px 0 0; }
+
+  tbody tr { border-bottom: 1px solid var(--border); }
+
+  /* Row state classes */
+  tbody tr.row-absent { background: var(--absent-soft); }
+  tbody tr.row-duty { background: var(--duty-soft); }
+  tbody tr.row-normal:hover { background: var(--surface); }
+
+  td { padding: 7px 8px; vertical-align: middle; text-align: center; }
+  td.name-cell { font-weight: 600; font-size: 0.9rem; white-space: nowrap; text-align: left; }
+
+  .absent-badge {
+    display: inline-block;
+    background: var(--absent);
+    color: #fff;
+    border-radius: 4px;
+    padding: 1px 5px;
+    font-size: 0.68rem;
+    margin-left: 4px;
+    vertical-align: middle;
+    font-weight: 700;
+  }
+
+  .proxy-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-size: 0.83rem;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .proxy-tag.normal { background: var(--proxy-soft); color: var(--proxy); border: 1.5px solid var(--proxy); }
+  .proxy-tag.warning { background: var(--duty); color: #3d2800; border: 1.5px solid #c48a00; }
+
+  .status-duty { color: #7a5000; font-size: 0.8rem; font-weight: 700; }
+  .status-absent { color: var(--absent); font-size: 0.8rem; font-weight: 600; }
+  .status-none { color: var(--border); font-size: 0.8rem; }
+  .no-proxy { color: var(--border); font-size: 0.8rem; font-style: italic; }
+
+  .circuit-divider { background: #ece9e3 !important; }
+  .circuit-divider td {
+    font-size: 0.72rem;
+    color: var(--ink-light);
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    padding: 5px 10px;
+    text-align: left;
+    border-bottom: none;
+  }
+
+  .legend {
+    display: flex;
+    gap: 14px;
+    flex-wrap: wrap;
+    padding: 10px 14px;
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+    font-size: 0.78rem;
+    color: var(--ink-light);
+    align-items: center;
+  }
+  .legend-item { display: flex; align-items: center; gap: 5px; }
+  .legend-dot { width: 12px; height: 12px; border-radius: 3px; flex-shrink: 0; }
+
+  @media (max-width: 860px) {
+    .main-layout { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-title">📋 班級<span>代理人</span>管理系統</div>
+  <div class="duty-block">
+    <div class="duty-display" id="dutyDisplay">—</div>
+    <div class="duty-period" id="dutyPeriod"></div>
+  </div>
+</div>
+
+<div class="stats-bar">
+  <div class="stat-card">
+    <div>
+      <div class="stat-num">24</div>
+      <div class="stat-label">班級人數</div>
+    </div>
+  </div>
+  <div class="stat-card">
+    <div>
+      <div class="stat-num" id="absentCount" style="color:var(--absent)">0</div>
+      <div class="stat-label">請假人數</div>
+    </div>
+  </div>
+  <div class="stat-card">
+    <div>
+      <div class="stat-num" id="dutyCount" style="color:var(--duty)">0</div>
+      <div class="stat-label">代理中人數</div>
+    </div>
+  </div>
+</div>
+
+<div class="main-layout">
+  <!-- Roster -->
+  <div class="panel">
+    <div class="panel-header">
+      <span class="dot"></span>學生名冊
+      <span style="margin-left:auto;font-size:0.7rem;opacity:0.6">勾選 ＝ 請假</span>
+    </div>
+    <div class="roster-list" id="rosterList"></div>
+  </div>
+
+  <!-- Table -->
+  <div class="panel">
+    <div class="panel-header">
+      <span class="dot" style="background:var(--proxy)"></span>自動代理人一覽
+    </div>
+    <div class="proxy-table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th style="width:30px">#</th>
+            <th style="text-align:left;padding-left:10px">學生姓名</th>
+            <th>代理人</th>
+            <th>狀態</th>
+          </tr>
+        </thead>
+        <tbody id="proxyTbody"></tbody>
+      </table>
+    </div>
+    <div class="legend">
+      <div class="legend-item"><div class="legend-dot" style="background:var(--absent-soft);border:1px solid var(--absent)"></div>請假（紅底）</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--duty-soft);border:1px solid var(--duty)"></div>代理中（黃底）</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--proxy-soft);border:1px solid var(--proxy)"></div>一般</div>
+    </div>
+  </div>
+</div>
+
+<script>
+const STUDENTS = [
+  {num:'01',name:'李念恩'},{num:'02',name:'陳郁茹'},{num:'03',name:'蕭沛瑜'},
+  {num:'04',name:'林楷蓉'},{num:'05',name:'林芸溱'},{num:'06',name:'林品臻'},
+  {num:'07',name:'朱千又'},{num:'08',name:'李文心'},{num:'09',name:'吳劭綺'},
+  {num:'11',name:'葉羽歆'},{num:'12',name:'許惠晴'},{num:'13',name:'邱子芸'},
+  {num:'14',name:'林子喬'},{num:'15',name:'林奕惠'},
+  {num:'18',name:'林宇晟'},{num:'19',name:'張宇辰'},{num:'20',name:'林奐岑'},
+  {num:'21',name:'洪天騏'},{num:'23',name:'陳柏語'},{num:'24',name:'陳品諺'},
+  {num:'25',name:'林品汎'},{num:'26',name:'蔡于權'},{num:'27',name:'陳梓軒'},
+  {num:'28',name:'楊淮任'},
+];
+
+const CIRCUIT_A = ['01','02','03','04','05','06','07','08','09','11','12','13','14','15'];
+const CIRCUIT_B = ['18','19','20','21','23','24','25','26','27','28'];
+
+function getEmoji(num) {
+  const n = parseInt(num);
+  if (n >= 1 && n <= 15) return '👧';
+  if (n >= 18 && n <= 28) return '👦';
+  return '👤';
+}
+
+const WEEKDAYS = ['日','一','二','三','四','五','六'];
+const absents = new Set();
+
+/**
+ * 值勤日判斷：
+ * 每天下午 4:00 起切換至隔天的值勤日。
+ * 即「X 月 Y 日」的有效期間為「前一天 16:00 ～ 當天 16:00」。
+ */
+function getDutyDate() {
+  const now = new Date();
+  // 若現在時間 >= 16:00，值勤日為明天；否則為今天
+  const duty = new Date(now);
+  if (now.getHours() >= 16) {
+    duty.setDate(duty.getDate() + 1);
+  }
+  return duty;
+}
+
+function pad2(n) { return String(n).padStart(2,'0'); }
+
+function updateDutyDisplay() {
+  const duty = getDutyDate();
+  const y = duty.getFullYear();
+  const m = duty.getMonth() + 1;
+  const d = duty.getDate();
+  const wd = WEEKDAYS[duty.getDay()];
+
+  document.getElementById('dutyDisplay').textContent =
+    `${m}月${d}日　星期${wd}`;
+
+  // 有效期間：前一天 16:00 ～ 當天 16:00
+  const prev = new Date(duty);
+  prev.setDate(prev.getDate() - 1);
+  const pm = prev.getMonth() + 1;
+  const pd = prev.getDate();
+  document.getElementById('dutyPeriod').textContent =
+    `${pm}/${pd} 16:00 ～ ${m}/${d} 16:00`;
+}
+
+// 每分鐘自動重新判斷（跨越 16:00 時自動切換）
+updateDutyDisplay();
+setInterval(updateDutyDisplay, 60000);
+
+/**
+ * 代理邏輯：
+ * - 對每位請假學生，從迴路中往後（號碼大的方向）找第一個
+ *   「沒請假」且「尚未被指派為他人代理人」的同學。
+ * - 每人最多只代理一人。
+ * Returns: { absentNum -> proxyNum | null }
+ */
+function computeProxies() {
+  const result = {}; // absentNum -> proxyNum
+  const assignedAsProxy = new Set();
+
+  [CIRCUIT_A, CIRCUIT_B].forEach(circuit => {
+    const absentInCircuit = circuit.filter(n => absents.has(n));
+    absentInCircuit.forEach(absentNum => {
+      const idx = circuit.indexOf(absentNum);
+      for (let offset = 1; offset < circuit.length; offset++) {
+        const candidate = circuit[(idx + offset) % circuit.length];
+        if (!absents.has(candidate) && !assignedAsProxy.has(candidate)) {
+          result[absentNum] = candidate;
+          assignedAsProxy.add(candidate);
+          break;
+        }
+      }
+      if (!result[absentNum]) result[absentNum] = null;
+    });
+  });
+
+  return result; // only absent students have entries
+}
+
+function renderAll() {
+  const proxies = computeProxies();
+  // onDutyMap: proxyNum -> absentNum
+  const onDutyMap = {};
+  Object.entries(proxies).forEach(([absent, proxy]) => {
+    if (proxy) onDutyMap[proxy] = absent;
+  });
+
+  renderRoster(onDutyMap);
+  renderTable(proxies, onDutyMap);
+
+  document.getElementById('absentCount').textContent = absents.size;
+  document.getElementById('dutyCount').textContent = Object.keys(onDutyMap).length;
+}
+
+function renderRoster(onDutyMap) {
+  const list = document.getElementById('rosterList');
+  list.innerHTML = '';
+  STUDENTS.forEach(s => {
+    const isAbsent = absents.has(s.num);
+    const isDuty = !isAbsent && !!onDutyMap[s.num];
+
+    const chip = document.createElement('div');
+    chip.className = 'student-chip' + (isAbsent ? ' absent' : isDuty ? ' on-duty' : '');
+    chip.innerHTML = `
+      <input type="checkbox" class="chip-checkbox" ${isAbsent?'checked':''}>
+      <span class="chip-num">${s.num}</span>
+      <span class="chip-emoji">${getEmoji(s.num)}</span>
+      <span class="chip-name">${s.name}${isDuty?' ⚡':''}</span>
+    `;
+    chip.querySelector('.chip-checkbox').addEventListener('change', e => {
+      toggleAbsent(s.num, e.target.checked);
+    });
+    list.appendChild(chip);
+  });
+}
+
+function renderTable(proxies, onDutyMap) {
+  const tbody = document.getElementById('proxyTbody');
+  tbody.innerHTML = '';
+
+  [
+    {label:'迴路 A　座號 01–15', circuit: CIRCUIT_A},
+    {label:'迴路 B　座號 18–28', circuit: CIRCUIT_B},
+  ].forEach(({label, circuit}) => {
+    const divRow = document.createElement('tr');
+    divRow.className = 'circuit-divider';
+    divRow.innerHTML = `<td colspan="4">▸ ${label}</td>`;
+    tbody.appendChild(divRow);
+
+    circuit.forEach(num => {
+      const s = STUDENTS.find(x => x.num === num);
+      if (!s) return;
+
+      const isAbsent = absents.has(s.num);
+      const isDuty = !isAbsent && !!onDutyMap[s.num];
+
+      const tr = document.createElement('tr');
+      tr.className = isAbsent ? 'row-absent' : isDuty ? 'row-duty' : 'row-normal';
+
+      // Name
+      let nameHTML = `${getEmoji(s.num)} ${s.name}`;
+      if (isAbsent) nameHTML += ' <span class="absent-badge">請假</span>';
+
+      // Proxy column
+      let proxyHTML = '';
+      if (isAbsent) {
+        const proxyNum = proxies[s.num];
+        if (proxyNum) {
+          const ps = STUDENTS.find(x => x.num === proxyNum);
+          // If proxy is also acting as someone else's proxy (shouldn't happen but guard)
+          proxyHTML = `<span class="proxy-tag normal">${getEmoji(ps.num)} ${ps.name}</span>`;
+        } else {
+          proxyHTML = `<span class="no-proxy">無可用代理人</span>`;
+        }
+      } else if (isDuty) {
+        const absentNum = onDutyMap[s.num];
+        const as = STUDENTS.find(x => x.num === absentNum);
+        proxyHTML = `<span class="proxy-tag warning">⚡ 代理 ${getEmoji(as.num)} ${as.name}</span>`;
+      } else {
+        proxyHTML = `<span class="status-none">—</span>`;
+      }
+
+      // Status
+      let statusHTML = '';
+      if (isAbsent) statusHTML = `<span class="status-absent">請假中</span>`;
+      else if (isDuty) statusHTML = `<span class="status-duty">代理中</span>`;
+      else statusHTML = `<span class="status-none">—</span>`;
+
+      tr.innerHTML = `
+        <td style="font-family:'DM Mono',monospace;font-size:0.75rem;color:var(--ink-light)">${s.num}</td>
+        <td class="name-cell">${nameHTML}</td>
+        <td>${proxyHTML}</td>
+        <td>${statusHTML}</td>
+      `;
+      tbody.appendChild(tr);
+    });
+  });
+}
+
+function toggleAbsent(num, val) {
+  if (val) absents.add(num); else absents.delete(num);
+  renderAll();
+}
+
+renderAll();
+</script>
+</body>
+</html>
