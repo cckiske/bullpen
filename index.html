@@ -264,7 +264,6 @@
 </div>
 
 <div class="main-layout">
-  <!-- Roster -->
   <div class="panel">
     <div class="panel-header">
       <span class="dot"></span>學生名冊
@@ -273,7 +272,6 @@
     <div class="roster-list" id="rosterList"></div>
   </div>
 
-  <!-- Table -->
   <div class="panel">
     <div class="panel-header">
       <span class="dot" style="background:var(--proxy)"></span>自動代理人一覽
@@ -299,208 +297,237 @@
   </div>
 </div>
 
-<script>
-const STUDENTS = [
-  {num:'01',name:'李念恩'},{num:'02',name:'陳郁茹'},{num:'03',name:'蕭沛瑜'},
-  {num:'04',name:'林楷蓉'},{num:'05',name:'林芸溱'},{num:'06',name:'林品臻'},
-  {num:'07',name:'朱千又'},{num:'08',name:'李文心'},{num:'09',name:'吳劭綺'},
-  {num:'11',name:'葉羽歆'},{num:'12',name:'許惠晴'},{num:'13',name:'邱子芸'},
-  {num:'14',name:'林子喬'},{num:'15',name:'林奕惠'},
-  {num:'18',name:'林宇晟'},{num:'19',name:'張宇辰'},{num:'20',name:'林奐岑'},
-  {num:'21',name:'洪天騏'},{num:'23',name:'陳柏語'},{num:'24',name:'陳品諺'},
-  {num:'25',name:'林品汎'},{num:'26',name:'蔡于權'},{num:'27',name:'陳梓軒'},
-  {num:'28',name:'楊淮任'},
-];
+<script type="module">
+  // ==========================================
+  // 1. 載入 Firebase SDK
+  // ==========================================
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/12.13.0/firebase-app.js";
+  import { getDatabase, ref, set, onValue } from "https://www.gstatic.com/firebasejs/12.13.0/firebase-database.js";
 
-const CIRCUIT_A = ['01','02','03','04','05','06','07','08','09','11','12','13','14','15'];
-const CIRCUIT_B = ['18','19','20','21','23','24','25','26','27','28'];
+  // ==========================================
+  // 2. 初始化 Firebase
+  // ==========================================
+  const firebaseConfig = {
+    apiKey: "AIzaSyAWUJQ7lDACEqkcnpubprI8z7XsXlm26XE",
+    authDomain: "proxy-68cb1.firebaseapp.com",
+    databaseURL: "https://proxy-68cb1-default-rtdb.asia-southeast1.firebasedatabase.app",
+    projectId: "proxy-68cb1",
+    storageBucket: "proxy-68cb1.firebasestorage.app",
+    messagingSenderId: "815993004464",
+    appId: "1:815993004464:web:e9319ac0cb065c7ba3b675"
+  };
 
-function getEmoji(num) {
-  const n = parseInt(num);
-  if (n >= 1 && n <= 15) return '👧';
-  if (n >= 18 && n <= 28) return '👦';
-  return '👤';
-}
+  const app = initializeApp(firebaseConfig);
+  const db = getDatabase(app);
+  // 我們在資料庫中建立一個名為 'class_absent_status' 的節點來儲存全班請假狀態
+  const classStatusRef = ref(db, 'class_absent_status');
 
-const WEEKDAYS = ['日','一','二','三','四','五','六'];
-const absents = new Set();
+  // ==========================================
+  // 原本的常數與資料設定
+  // ==========================================
+  const STUDENTS = [
+    {num:'01',name:'李念恩'},{num:'02',name:'陳郁茹'},{num:'03',name:'蕭沛瑜'},
+    {num:'04',name:'林楷蓉'},{num:'05',name:'林芸溱'},{num:'06',name:'林品臻'},
+    {num:'07',name:'朱千又'},{num:'08',name:'李文心'},{num:'09',name:'吳劭綺'},
+    {num:'11',name:'葉羽歆'},{num:'12',name:'許惠晴'},{num:'13',name:'邱子芸'},
+    {num:'14',name:'林子喬'},{num:'15',name:'林奕惠'},
+    {num:'18',name:'林宇晟'},{num:'19',name:'張宇辰'},{num:'20',name:'林奐岑'},
+    {num:'21',name:'洪天騏'},{num:'23',name:'陳柏語'},{num:'24',name:'陳品諺'},
+    {num:'25',name:'林品汎'},{num:'26',name:'蔡于權'},{num:'27',name:'陳梓軒'},
+    {num:'28',name:'楊淮任'},
+  ];
 
-/**
- * 值勤日判斷：
- * 每天下午 4:00 起切換至隔天的值勤日。
- * 即「X 月 Y 日」的有效期間為「前一天 16:00 ～ 當天 16:00」。
- */
-function getDutyDate() {
-  const now = new Date();
-  // 若現在時間 >= 16:00，值勤日為明天；否則為今天
-  const duty = new Date(now);
-  if (now.getHours() >= 16) {
-    duty.setDate(duty.getDate() + 1);
+  const CIRCUIT_A = ['01','02','03','04','05','06','07','08','09','11','12','13','14','15'];
+  const CIRCUIT_B = ['18','19','20','21','23','24','25','26','27','28'];
+
+  function getEmoji(num) {
+    const n = parseInt(num);
+    if (n >= 1 && n <= 15) return '👧';
+    if (n >= 18 && n <= 28) return '👦';
+    return '👤';
   }
-  return duty;
-}
 
-function pad2(n) { return String(n).padStart(2,'0'); }
+  const WEEKDAYS = ['日','一','二','三','四','五','六'];
+  const absents = new Set();
 
-function updateDutyDisplay() {
-  const duty = getDutyDate();
-  const y = duty.getFullYear();
-  const m = duty.getMonth() + 1;
-  const d = duty.getDate();
-  const wd = WEEKDAYS[duty.getDay()];
+  function getDutyDate() {
+    const now = new Date();
+    const duty = new Date(now);
+    if (now.getHours() >= 16) {
+      duty.setDate(duty.getDate() + 1);
+    }
+    return duty;
+  }
 
-  document.getElementById('dutyDisplay').textContent =
-    `${m}月${d}日　星期${wd}`;
+  function updateDutyDisplay() {
+    const duty = getDutyDate();
+    const y = duty.getFullYear();
+    const m = duty.getMonth() + 1;
+    const d = duty.getDate();
+    const wd = WEEKDAYS[duty.getDay()];
 
-  // 有效期間：前一天 16:00 ～ 當天 16:00
-  const prev = new Date(duty);
-  prev.setDate(prev.getDate() - 1);
-  const pm = prev.getMonth() + 1;
-  const pd = prev.getDate();
-  document.getElementById('dutyPeriod').textContent =
-    `${pm}/${pd} 16:00 ～ ${m}/${d} 16:00`;
-}
+    document.getElementById('dutyDisplay').textContent = `${m}月${d}日　星期${wd}`;
 
-// 每分鐘自動重新判斷（跨越 16:00 時自動切換）
-updateDutyDisplay();
-setInterval(updateDutyDisplay, 60000);
+    const prev = new Date(duty);
+    prev.setDate(prev.getDate() - 1);
+    const pm = prev.getMonth() + 1;
+    const pd = prev.getDate();
+    document.getElementById('dutyPeriod').textContent = `${pm}/${pd} 16:00 ～ ${m}/${d} 16:00`;
+  }
 
-/**
- * 代理邏輯：
- * - 對每位請假學生，從迴路中往後（號碼大的方向）找第一個
- *   「沒請假」且「尚未被指派為他人代理人」的同學。
- * - 每人最多只代理一人。
- * Returns: { absentNum -> proxyNum | null }
- */
-function computeProxies() {
-  const result = {}; // absentNum -> proxyNum
-  const assignedAsProxy = new Set();
+  updateDutyDisplay();
+  setInterval(updateDutyDisplay, 60000);
 
-  [CIRCUIT_A, CIRCUIT_B].forEach(circuit => {
-    const absentInCircuit = circuit.filter(n => absents.has(n));
-    absentInCircuit.forEach(absentNum => {
-      const idx = circuit.indexOf(absentNum);
-      for (let offset = 1; offset < circuit.length; offset++) {
-        const candidate = circuit[(idx + offset) % circuit.length];
-        if (!absents.has(candidate) && !assignedAsProxy.has(candidate)) {
-          result[absentNum] = candidate;
-          assignedAsProxy.add(candidate);
-          break;
+  function computeProxies() {
+    const result = {}; 
+    const assignedAsProxy = new Set();
+
+    [CIRCUIT_A, CIRCUIT_B].forEach(circuit => {
+      const absentInCircuit = circuit.filter(n => absents.has(n));
+      absentInCircuit.forEach(absentNum => {
+        const idx = circuit.indexOf(absentNum);
+        for (let offset = 1; offset < circuit.length; offset++) {
+          const candidate = circuit[(idx + offset) % circuit.length];
+          if (!absents.has(candidate) && !assignedAsProxy.has(candidate)) {
+            result[absentNum] = candidate;
+            assignedAsProxy.add(candidate);
+            break;
+          }
         }
-      }
-      if (!result[absentNum]) result[absentNum] = null;
+        if (!result[absentNum]) result[absentNum] = null;
+      });
     });
-  });
 
-  return result; // only absent students have entries
-}
+    return result; 
+  }
 
-function renderAll() {
-  const proxies = computeProxies();
-  // onDutyMap: proxyNum -> absentNum
-  const onDutyMap = {};
-  Object.entries(proxies).forEach(([absent, proxy]) => {
-    if (proxy) onDutyMap[proxy] = absent;
-  });
-
-  renderRoster(onDutyMap);
-  renderTable(proxies, onDutyMap);
-
-  document.getElementById('absentCount').textContent = absents.size;
-  document.getElementById('dutyCount').textContent = Object.keys(onDutyMap).length;
-}
-
-function renderRoster(onDutyMap) {
-  const list = document.getElementById('rosterList');
-  list.innerHTML = '';
-  STUDENTS.forEach(s => {
-    const isAbsent = absents.has(s.num);
-    const isDuty = !isAbsent && !!onDutyMap[s.num];
-
-    const chip = document.createElement('div');
-    chip.className = 'student-chip' + (isAbsent ? ' absent' : isDuty ? ' on-duty' : '');
-    chip.innerHTML = `
-      <input type="checkbox" class="chip-checkbox" ${isAbsent?'checked':''}>
-      <span class="chip-num">${s.num}</span>
-      <span class="chip-emoji">${getEmoji(s.num)}</span>
-      <span class="chip-name">${s.name}${isDuty?' ⚡':''}</span>
-    `;
-    chip.querySelector('.chip-checkbox').addEventListener('change', e => {
-      toggleAbsent(s.num, e.target.checked);
+  function renderAll() {
+    const proxies = computeProxies();
+    const onDutyMap = {};
+    Object.entries(proxies).forEach(([absent, proxy]) => {
+      if (proxy) onDutyMap[proxy] = absent;
     });
-    list.appendChild(chip);
-  });
-}
 
-function renderTable(proxies, onDutyMap) {
-  const tbody = document.getElementById('proxyTbody');
-  tbody.innerHTML = '';
+    renderRoster(onDutyMap);
+    renderTable(proxies, onDutyMap);
 
-  [
-    {label:'迴路 A　座號 01–15', circuit: CIRCUIT_A},
-    {label:'迴路 B　座號 18–28', circuit: CIRCUIT_B},
-  ].forEach(({label, circuit}) => {
-    const divRow = document.createElement('tr');
-    divRow.className = 'circuit-divider';
-    divRow.innerHTML = `<td colspan="4">▸ ${label}</td>`;
-    tbody.appendChild(divRow);
+    document.getElementById('absentCount').textContent = absents.size;
+    document.getElementById('dutyCount').textContent = Object.keys(onDutyMap).length;
+  }
 
-    circuit.forEach(num => {
-      const s = STUDENTS.find(x => x.num === num);
-      if (!s) return;
-
+  function renderRoster(onDutyMap) {
+    const list = document.getElementById('rosterList');
+    list.innerHTML = '';
+    STUDENTS.forEach(s => {
       const isAbsent = absents.has(s.num);
       const isDuty = !isAbsent && !!onDutyMap[s.num];
 
-      const tr = document.createElement('tr');
-      tr.className = isAbsent ? 'row-absent' : isDuty ? 'row-duty' : 'row-normal';
-
-      // Name
-      let nameHTML = `${getEmoji(s.num)} ${s.name}`;
-      if (isAbsent) nameHTML += ' <span class="absent-badge">請假</span>';
-
-      // Proxy column
-      let proxyHTML = '';
-      if (isAbsent) {
-        const proxyNum = proxies[s.num];
-        if (proxyNum) {
-          const ps = STUDENTS.find(x => x.num === proxyNum);
-          // If proxy is also acting as someone else's proxy (shouldn't happen but guard)
-          proxyHTML = `<span class="proxy-tag normal">${getEmoji(ps.num)} ${ps.name}</span>`;
-        } else {
-          proxyHTML = `<span class="no-proxy">無可用代理人</span>`;
-        }
-      } else if (isDuty) {
-        const absentNum = onDutyMap[s.num];
-        const as = STUDENTS.find(x => x.num === absentNum);
-        proxyHTML = `<span class="proxy-tag warning">⚡ 代理 ${getEmoji(as.num)} ${as.name}</span>`;
-      } else {
-        proxyHTML = `<span class="status-none">—</span>`;
-      }
-
-      // Status
-      let statusHTML = '';
-      if (isAbsent) statusHTML = `<span class="status-absent">請假中</span>`;
-      else if (isDuty) statusHTML = `<span class="status-duty">代理中</span>`;
-      else statusHTML = `<span class="status-none">—</span>`;
-
-      tr.innerHTML = `
-        <td style="font-family:'DM Mono',monospace;font-size:0.75rem;color:var(--ink-light)">${s.num}</td>
-        <td class="name-cell">${nameHTML}</td>
-        <td>${proxyHTML}</td>
-        <td>${statusHTML}</td>
+      const chip = document.createElement('div');
+      chip.className = 'student-chip' + (isAbsent ? ' absent' : isDuty ? ' on-duty' : '');
+      chip.innerHTML = `
+        <input type="checkbox" class="chip-checkbox" ${isAbsent?'checked':''}>
+        <span class="chip-num">${s.num}</span>
+        <span class="chip-emoji">${getEmoji(s.num)}</span>
+        <span class="chip-name">${s.name}${isDuty?' ⚡':''}</span>
       `;
-      tbody.appendChild(tr);
+      
+      // 當點擊打勾時，執行 Firebase 寫入
+      chip.querySelector('.chip-checkbox').addEventListener('change', e => {
+        toggleAbsent(s.num, e.target.checked);
+      });
+      list.appendChild(chip);
     });
+  }
+
+  function renderTable(proxies, onDutyMap) {
+    const tbody = document.getElementById('proxyTbody');
+    tbody.innerHTML = '';
+
+    [
+      {label:'迴路 A　座號 01–15', circuit: CIRCUIT_A},
+      {label:'迴路 B　座號 18–28', circuit: CIRCUIT_B},
+    ].forEach(({label, circuit}) => {
+      const divRow = document.createElement('tr');
+      divRow.className = 'circuit-divider';
+      divRow.innerHTML = `<td colspan="4">▸ ${label}</td>`;
+      tbody.appendChild(divRow);
+
+      circuit.forEach(num => {
+        const s = STUDENTS.find(x => x.num === num);
+        if (!s) return;
+
+        const isAbsent = absents.has(s.num);
+        const isDuty = !isAbsent && !!onDutyMap[s.num];
+
+        const tr = document.createElement('tr');
+        tr.className = isAbsent ? 'row-absent' : isDuty ? 'row-duty' : 'row-normal';
+
+        let nameHTML = `${getEmoji(s.num)} ${s.name}`;
+        if (isAbsent) nameHTML += ' <span class="absent-badge">請假</span>';
+
+        let proxyHTML = '';
+        if (isAbsent) {
+          const proxyNum = proxies[s.num];
+          if (proxyNum) {
+            const ps = STUDENTS.find(x => x.num === proxyNum);
+            proxyHTML = `<span class="proxy-tag normal">${getEmoji(ps.num)} ${ps.name}</span>`;
+          } else {
+            proxyHTML = `<span class="no-proxy">無可用代理人</span>`;
+          }
+        } else if (isDuty) {
+          const absentNum = onDutyMap[s.num];
+          const as = STUDENTS.find(x => x.num === absentNum);
+          proxyHTML = `<span class="proxy-tag warning">⚡ 代理 ${getEmoji(as.num)} ${as.name}</span>`;
+        } else {
+          proxyHTML = `<span class="status-none">—</span>`;
+        }
+
+        let statusHTML = '';
+        if (isAbsent) statusHTML = `<span class="status-absent">請假中</span>`;
+        else if (isDuty) statusHTML = `<span class="status-duty">代理中</span>`;
+        else statusHTML = `<span class="status-none">—</span>`;
+
+        tr.innerHTML = `
+          <td style="font-family:'DM Mono',monospace;font-size:0.75rem;color:var(--ink-light)">${s.num}</td>
+          <td class="name-cell">${nameHTML}</td>
+          <td>${proxyHTML}</td>
+          <td>${statusHTML}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    });
+  }
+
+  // ==========================================
+  // 3. 核心聯動邏輯：改為透過 Firebase 更新
+  // ==========================================
+
+  // (A) 當有人在網頁上打勾或取消打勾時，將狀態上傳到 Firebase
+  function toggleAbsent(num, val) {
+    // 指向資料庫中這名學生的專屬節點 (例如 class_absent_status/01)
+    const studentRef = ref(db, 'class_absent_status/' + num);
+    // 寫入 true (請假) 或 false (沒請假)
+    set(studentRef, val);
+  }
+
+  // (B) 監聽 Firebase 資料庫，一有變動就同步到本機變數並重新渲染畫面
+  onValue(classStatusRef, (snapshot) => {
+    const data = snapshot.val() || {};
+    
+    // 清空原本的本機記錄
+    absents.clear();
+    
+    // 將 Firebase 上的最新狀態寫入本機變數
+    for (const [num, isAbsent] of Object.entries(data)) {
+      if (isAbsent) {
+        absents.add(num);
+      }
+    }
+    
+    // 資料同步完成後，呼叫渲染函式更新畫面
+    renderAll();
   });
-}
 
-function toggleAbsent(num, val) {
-  if (val) absents.add(num); else absents.delete(num);
-  renderAll();
-}
-
-renderAll();
 </script>
 </body>
 </html>
