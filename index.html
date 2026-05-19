@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>學生代理人管理系統</title>
+<title>902 代理人管理系統</title>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700;900&family=DM+Mono:wght@400;500&display=swap');
 
@@ -379,52 +379,27 @@
   setInterval(updateDutyDisplay, 60000);
 
   function computeProxies() {
-  const result = {};
+    const result = {}; 
+    const assignedAsProxy = new Set();
 
-  // 紀錄每位同學已代理幾人
-  const proxyCount = {};
-
-  [CIRCUIT_A, CIRCUIT_B].forEach(circuit => {
-
-    const absentInCircuit = circuit.filter(n => absents.has(n));
-
-    absentInCircuit.forEach(absentNum => {
-
-      const idx = circuit.indexOf(absentNum);
-
-      for (let offset = 1; offset < circuit.length; offset++) {
-
-        const candidate = circuit[(idx + offset) % circuit.length];
-
-        // 新規則：
-        // 1. 自己不能請假
-        // 2. 一人最多代理 2 人
-        if (
-          !absents.has(candidate) &&
-          (proxyCount[candidate] || 0) < 2
-        ) {
-
-          result[absentNum] = candidate;
-
-          // 代理次數 +1
-          proxyCount[candidate] =
-            (proxyCount[candidate] || 0) + 1;
-
-          break;
+    [CIRCUIT_A, CIRCUIT_B].forEach(circuit => {
+      const absentInCircuit = circuit.filter(n => absents.has(n));
+      absentInCircuit.forEach(absentNum => {
+        const idx = circuit.indexOf(absentNum);
+        for (let offset = 1; offset < circuit.length; offset++) {
+          const candidate = circuit[(idx + offset) % circuit.length];
+          if (!absents.has(candidate) && !assignedAsProxy.has(candidate)) {
+            result[absentNum] = candidate;
+            assignedAsProxy.add(candidate);
+            break;
+          }
         }
-      }
-
-      // 找不到代理人
-      if (!result[absentNum]) {
-        result[absentNum] = null;
-      }
-
+        if (!result[absentNum]) result[absentNum] = null;
+      });
     });
 
-  });
-
-  return result;
-}
+    return result; 
+  }
 
   function renderAll() {
     const proxies = computeProxies();
@@ -454,8 +429,7 @@
         <span class="chip-num">${s.num}</span>
         <span class="chip-emoji">${getEmoji(s.num)}</span>
         <span class="chip-name">${s.name}${isDuty?' ⚡':''}</span>
-      `;
-      
+      `;      
       // 當點擊打勾時，執行 Firebase 寫入
       chip.querySelector('.chip-checkbox').addEventListener('change', e => {
         toggleAbsent(s.num, e.target.checked);
@@ -497,27 +471,27 @@
             const ps = STUDENTS.find(x => x.num === proxyNum);
             proxyHTML = `<span class="proxy-tag normal">${getEmoji(ps.num)} ${ps.name}</span>`;
           } else {
-            proxyHTML = `<span class="no-proxy">無可用代理人</span>`;
+            proxyHTML = '<span class="no-proxy">無可用代理人</span>';
           }
         } else if (isDuty) {
           const absentNum = onDutyMap[s.num];
           const as = STUDENTS.find(x => x.num === absentNum);
           proxyHTML = `<span class="proxy-tag warning">⚡ 代理 ${getEmoji(as.num)} ${as.name}</span>`;
         } else {
-          proxyHTML = `<span class="status-none">—</span>`;
+          proxyHTML = '<span class="status-none">—</span>';
         }
 
         let statusHTML = '';
-        if (isAbsent) statusHTML = `<span class="status-absent">請假中</span>`;
-        else if (isDuty) statusHTML = `<span class="status-duty">代理中</span>`;
-        else statusHTML = `<span class="status-none">—</span>`;
+        if (isAbsent) statusHTML = '<span class="status-absent">請假中</span>';
+        else if (isDuty) statusHTML = '<span class="status-duty">代理中</span>';
+        else statusHTML = '<span class="status-none">—</span>';
 
         tr.innerHTML = `
           <td style="font-family:'DM Mono',monospace;font-size:0.75rem;color:var(--ink-light)">${s.num}</td>
           <td class="name-cell">${nameHTML}</td>
           <td>${proxyHTML}</td>
           <td>${statusHTML}</td>
-        `;
+        `;        
         tbody.appendChild(tr);
       });
     });
