@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>902 代理人管理系統</title>
+<title>學生代理人管理系統</title>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700;900&family=DM+Mono:wght@400;500&display=swap');
 
@@ -319,7 +319,6 @@
 
   const app = initializeApp(firebaseConfig);
   const db = getDatabase(app);
-  // 我們在資料庫中建立一個名為 'class_absent_status' 的節點來儲存全班請假狀態
   const classStatusRef = ref(db, 'class_absent_status');
 
   // ==========================================
@@ -361,7 +360,6 @@
 
   function updateDutyDisplay() {
     const duty = getDutyDate();
-    const y = duty.getFullYear();
     const m = duty.getMonth() + 1;
     const d = duty.getDate();
     const wd = WEEKDAYS[duty.getDay()];
@@ -378,23 +376,41 @@
   updateDutyDisplay();
   setInterval(updateDutyDisplay, 60000);
 
+  // ==========================================
+  // 【修改核心】支援多重代理的動態負載平衡演算法
+  // ==========================================
   function computeProxies() {
     const result = {}; 
-    const assignedAsProxy = new Set();
+    const proxyCount = {}; // 記錄每個人目前的代理件數
+    STUDENTS.forEach(s => { proxyCount[s.num] = 0; });
 
     [CIRCUIT_A, CIRCUIT_B].forEach(circuit => {
       const absentInCircuit = circuit.filter(n => absents.has(n));
+      
       absentInCircuit.forEach(absentNum => {
         const idx = circuit.indexOf(absentNum);
+        let bestCandidate = null;
+        let minCount = Infinity;
+
+        // 沿著迴路順序往後尋找「代理件數最少」的可用同學
         for (let offset = 1; offset < circuit.length; offset++) {
           const candidate = circuit[(idx + offset) % circuit.length];
-          if (!absents.has(candidate) && !assignedAsProxy.has(candidate)) {
-            result[absentNum] = candidate;
-            assignedAsProxy.add(candidate);
-            break;
+          if (!absents.has(candidate)) {
+            const count = proxyCount[candidate];
+            // 優先挑選代理次數最少的人，若次數相同，則以距離近（offset小）的優先
+            if (count < minCount) {
+              minCount = count;
+              bestCandidate = candidate;
+            }
           }
         }
-        if (!result[absentNum]) result[absentNum] = null;
+
+        if (bestCandidate !== null) {
+          result[absentNum] = bestCandidate;
+          proxyCount[bestCandidate] += 1; // 該同學代理件數 +1
+        } else {
+          result[absentNum] = null; // 全迴路都請假時才為無人可用
+        }
       });
     });
 
@@ -403,9 +419,14 @@
 
   function renderAll() {
     const proxies = computeProxies();
+    
+    // 將對應關係改為：一個代理人可以對應「多個」請假學生陣列
     const onDutyMap = {};
     Object.entries(proxies).forEach(([absent, proxy]) => {
-      if (proxy) onDutyMap[proxy] = absent;
+      if (proxy) {
+        if (!onDutyMap[proxy]) onDutyMap[proxy] = [];
+        onDutyMap[proxy].push(absent);
+      }
     });
 
     renderRoster(onDutyMap);
@@ -420,7 +441,11 @@
     list.innerHTML = '';
     STUDENTS.forEach(s => {
       const isAbsent = absents.has(s.num);
-      const isDuty = !isAbsent && !!onDutyMap[s.num];
+      const isDuty = !isAbsent && onDutyMap[s.num] && onDutyMap[s.num].length > 0;
+      const dutyCount = isDuty ? onDutyMap[s.num].length : 0;
+      
+      // 依代理件數動態秀出標記（例如：⚡ 或 ⚡x2）
+      const dutySign = dutyCount > 1 ? ` ⚡x${dutyCount}` : (dutyCount === 1 ? ' ⚡' : '');
 
       const chip = document.createElement('div');
       chip.className = 'student-chip' + (isAbsent ? ' absent' : isDuty ? ' on-duty' : '');
@@ -428,9 +453,8 @@
         <input type="checkbox" class="chip-checkbox" ${isAbsent?'checked':''}>
         <span class="chip-num">${s.num}</span>
         <span class="chip-emoji">${getEmoji(s.num)}</span>
-        <span class="chip-name">${s.name}${isDuty?' ⚡':''}</span>
+        <span class="chip-name">${s.name}${dutySign}</span>
       `;      
-      // 當點擊打勾時，執行 Firebase 寫入
       chip.querySelector('.chip-checkbox').addEventListener('change', e => {
         toggleAbsent(s.num, e.target.checked);
       });
@@ -456,7 +480,7 @@
         if (!s) return;
 
         const isAbsent = absents.has(s.num);
-        const isDuty = !isAbsent && !!onDutyMap[s.num];
+        const isDuty = !isAbsent && onDutyMap[s.num] && onDutyMap[s.num].length > 0;
 
         const tr = document.createElement('tr');
         tr.className = isAbsent ? 'row-absent' : isDuty ? 'row-duty' : 'row-normal';
@@ -474,16 +498,20 @@
             proxyHTML = '<span class="no-proxy">無可用代理人</span>';
           }
         } else if (isDuty) {
-          const absentNum = onDutyMap[s.num];
-          const as = STUDENTS.find(x => x.num === absentNum);
-          proxyHTML = `<span class="proxy-tag warning">⚡ 代理 ${getEmoji(as.num)} ${as.name}</span>`;
+          // 串接並顯示該同學所有代理的目標
+          const absentNums = onDutyMap[s.num];
+          const names = absentNums.map(aNum => {
+            const as = STUDENTS.find(x => x.num === aNum);
+            return `${getEmoji(as.num)}${as.name}`;
+          }).join(', ');
+          proxyHTML = `<span class="proxy-tag warning">⚡ 代理 ${names}</span>`;
         } else {
           proxyHTML = '<span class="status-none">—</span>';
         }
 
         let statusHTML = '';
         if (isAbsent) statusHTML = '<span class="status-absent">請假中</span>';
-        else if (isDuty) statusHTML = '<span class="status-duty">代理中</span>';
+        else if (isDuty) statusHTML = `<span class="status-duty">代理中(${onDutyMap[s.num].length})</span>`;
         else statusHTML = '<span class="status-none">—</span>';
 
         tr.innerHTML = `
@@ -498,32 +526,21 @@
   }
 
   // ==========================================
-  // 3. 核心聯動邏輯：改為透過 Firebase 更新
+  // 3. 核心聯動邏輯：透過 Firebase 更新
   // ==========================================
-
-  // (A) 當有人在網頁上打勾或取消打勾時，將狀態上傳到 Firebase
   function toggleAbsent(num, val) {
-    // 指向資料庫中這名學生的專屬節點 (例如 class_absent_status/01)
     const studentRef = ref(db, 'class_absent_status/' + num);
-    // 寫入 true (請假) 或 false (沒請假)
     set(studentRef, val);
   }
 
-  // (B) 監聽 Firebase 資料庫，一有變動就同步到本機變數並重新渲染畫面
   onValue(classStatusRef, (snapshot) => {
     const data = snapshot.val() || {};
-    
-    // 清空原本的本機記錄
     absents.clear();
-    
-    // 將 Firebase 上的最新狀態寫入本機變數
     for (const [num, isAbsent] of Object.entries(data)) {
       if (isAbsent) {
         absents.add(num);
       }
     }
-    
-    // 資料同步完成後，呼叫渲染函式更新畫面
     renderAll();
   });
 
