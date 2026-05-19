@@ -379,27 +379,52 @@
   setInterval(updateDutyDisplay, 60000);
 
   function computeProxies() {
-    const result = {}; 
-    const assignedAsProxy = new Set();
+  const result = {};
 
-    [CIRCUIT_A, CIRCUIT_B].forEach(circuit => {
-      const absentInCircuit = circuit.filter(n => absents.has(n));
-      absentInCircuit.forEach(absentNum => {
-        const idx = circuit.indexOf(absentNum);
-        for (let offset = 1; offset < circuit.length; offset++) {
-          const candidate = circuit[(idx + offset) % circuit.length];
-          if (!absents.has(candidate) && !assignedAsProxy.has(candidate)) {
-            result[absentNum] = candidate;
-            assignedAsProxy.add(candidate);
-            break;
-          }
+  // 紀錄每位同學已代理幾人
+  const proxyCount = {};
+
+  [CIRCUIT_A, CIRCUIT_B].forEach(circuit => {
+
+    const absentInCircuit = circuit.filter(n => absents.has(n));
+
+    absentInCircuit.forEach(absentNum => {
+
+      const idx = circuit.indexOf(absentNum);
+
+      for (let offset = 1; offset < circuit.length; offset++) {
+
+        const candidate = circuit[(idx + offset) % circuit.length];
+
+        // 新規則：
+        // 1. 自己不能請假
+        // 2. 一人最多代理 2 人
+        if (
+          !absents.has(candidate) &&
+          (proxyCount[candidate] || 0) < 2
+        ) {
+
+          result[absentNum] = candidate;
+
+          // 代理次數 +1
+          proxyCount[candidate] =
+            (proxyCount[candidate] || 0) + 1;
+
+          break;
         }
-        if (!result[absentNum]) result[absentNum] = null;
-      });
+      }
+
+      // 找不到代理人
+      if (!result[absentNum]) {
+        result[absentNum] = null;
+      }
+
     });
 
-    return result; 
-  }
+  });
+
+  return result;
+}
 
   function renderAll() {
     const proxies = computeProxies();
