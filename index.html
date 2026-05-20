@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>文中902班代理人管理系統</title>
+<title>學生代理人管理系統</title>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700;900&family=DM+Mono:wght@400;500&display=swap');
 
@@ -319,7 +319,9 @@
 
   const app = initializeApp(firebaseConfig);
   const db = getDatabase(app);
-  const classStatusRef = ref(db, 'class_absent_status');
+  
+  // 用於同步資料庫重置狀態的全域變數
+  let localLastResetDate = "";
 
   // ==========================================
   // 原本的常數與資料設定
@@ -371,17 +373,25 @@
     const pm = prev.getMonth() + 1;
     const pd = prev.getDate();
     document.getElementById('dutyPeriod').textContent = `${pm}/${pd} 16:00 ～ ${m}/${d} 16:00`;
+
+    // 【新增】檢查網頁掛著時是否剛好跨過 16:00
+    const dutyStr = `${duty.getFullYear()}-${m}-${d}`;
+    if (localLastResetDate && localLastResetDate !== dutyStr) {
+      localLastResetDate = dutyStr; // 防止重複觸發
+      set(ref(db, 'last_reset_date'), dutyStr);
+      set(ref(db, 'class_absent_status'), null);
+    }
   }
 
   updateDutyDisplay();
   setInterval(updateDutyDisplay, 60000);
 
   // ==========================================
-  // 【修改核心】支援多重代理的動態負載平衡演算法
+  // 支援多重代理的動態負載平衡演算法
   // ==========================================
   function computeProxies() {
     const result = {}; 
-    const proxyCount = {}; // 記錄每個人目前的代理件數
+    const proxyCount = {}; 
     STUDENTS.forEach(s => { proxyCount[s.num] = 0; });
 
     [CIRCUIT_A, CIRCUIT_B].forEach(circuit => {
@@ -392,12 +402,10 @@
         let bestCandidate = null;
         let minCount = Infinity;
 
-        // 沿著迴路順序往後尋找「代理件數最少」的可用同學
         for (let offset = 1; offset < circuit.length; offset++) {
           const candidate = circuit[(idx + offset) % circuit.length];
           if (!absents.has(candidate)) {
             const count = proxyCount[candidate];
-            // 優先挑選代理次數最少的人，若次數相同，則以距離近（offset小）的優先
             if (count < minCount) {
               minCount = count;
               bestCandidate = candidate;
@@ -407,9 +415,9 @@
 
         if (bestCandidate !== null) {
           result[absentNum] = bestCandidate;
-          proxyCount[bestCandidate] += 1; // 該同學代理件數 +1
+          proxyCount[bestCandidate] += 1; 
         } else {
-          result[absentNum] = null; // 全迴路都請假時才為無人可用
+          result[absentNum] = null; 
         }
       });
     });
@@ -420,7 +428,6 @@
   function renderAll() {
     const proxies = computeProxies();
     
-    // 將對應關係改為：一個代理人可以對應「多個」請假學生陣列
     const onDutyMap = {};
     Object.entries(proxies).forEach(([absent, proxy]) => {
       if (proxy) {
@@ -444,7 +451,6 @@
       const isDuty = !isAbsent && onDutyMap[s.num] && onDutyMap[s.num].length > 0;
       const dutyCount = isDuty ? onDutyMap[s.num].length : 0;
       
-      // 依代理件數動態秀出標記（例如：⚡ 或 ⚡x2）
       const dutySign = dutyCount > 1 ? ` ⚡x${dutyCount}` : (dutyCount === 1 ? ' ⚡' : '');
 
       const chip = document.createElement('div');
@@ -498,7 +504,6 @@
             proxyHTML = '<span class="no-proxy">無可用代理人</span>';
           }
         } else if (isDuty) {
-          // 串接並顯示該同學所有代理的目標
           const absentNums = onDutyMap[s.num];
           const names = absentNums.map(aNum => {
             const as = STUDENTS.find(x => x.num === aNum);
@@ -526,17 +531,38 @@
   }
 
   // ==========================================
-  // 3. 核心聯動邏輯：透過 Firebase 更新
+  // 3. 核心聯動與【新增定時重置】邏輯
   // ==========================================
   function toggleAbsent(num, val) {
     const studentRef = ref(db, 'class_absent_status/' + num);
     set(studentRef, val);
   }
 
-  onValue(classStatusRef, (snapshot) => {
-    const data = snapshot.val() || {};
+  // 監聽 Firebase 整體資料庫根節點
+  const dbRef = ref(db);
+  onValue(dbRef, (snapshot) => {
+    const rootData = snapshot.val() || {};
+    const lastResetDate = rootData.last_reset_date || "";
+    const statusData = rootData.class_absent_status || {};
+    
+    // 更新全域紀錄
+    localLastResetDate = lastResetDate;
+
+    // 計算當前時間隸屬的代理週期目標日期
+    const dutyDate = getDutyDate();
+    const dutyStr = `${dutyDate.getFullYear()}-${dutyDate.getMonth() + 1}-${dutyDate.getDate()}`;
+    
+    // 如果資料庫的重置日期不等於當前日期，代表已過下午 16:00 且尚未清除過
+    if (lastResetDate !== dutyStr) {
+      localLastResetDate = dutyStr;
+      set(ref(db, 'last_reset_date'), dutyStr);    // 蓋上今日已重置戳記
+      set(ref(db, 'class_absent_status'), null);    // 抹除所有請假勾選
+      return; // 讓下一次 Firebase 的同步資料來渲染畫面
+    }
+
+    // 處理請假名單同步
     absents.clear();
-    for (const [num, isAbsent] of Object.entries(data)) {
+    for (const [num, isAbsent] of Object.entries(statusData)) {
       if (isAbsent) {
         absents.add(num);
       }
